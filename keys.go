@@ -1,5 +1,5 @@
-// Package identity provides Ed25519 key management, W3C DID methods, Verifiable
-// Credentials, and enterprise identity bridges (SPIFFE, OIDC) for AI agents.
+// Package identity provides Ed25519 key management, W3C DID methods, and
+// Verifiable Credentials for AI agents.
 package identity
 
 import (
@@ -27,6 +27,10 @@ func LoadOrGenerateKey(path string) (ed25519.PrivateKey, error) {
 		return nil, fmt.Errorf("read key file: %w", err)
 	}
 
+	return decodeKey(data)
+}
+
+func decodeKey(data []byte) (ed25519.PrivateKey, error) {
 	if len(data) != ed25519.PrivateKeySize {
 		return nil, fmt.Errorf("invalid key file: expected %d bytes, got %d", ed25519.PrivateKeySize, len(data))
 	}
@@ -53,8 +57,32 @@ func generateAndSaveKey(path string) (ed25519.PrivateKey, error) {
 		return nil, fmt.Errorf("create key directory: %w", err)
 	}
 
-	if err := os.WriteFile(path, priv, 0600); err != nil {
+	// A second daemon may have observed the same missing file. Publish
+	// complete bytes without replacing the winner of that first-start race.
+	tmp, err := os.CreateTemp(dir, ".agent-key-*")
+	if err != nil {
+		return nil, fmt.Errorf("create temporary key: %w", err)
+	}
+	defer os.Remove(tmp.Name())
+	if _, err = tmp.Write(priv); err == nil {
+		err = tmp.Sync()
+	}
+	closeErr := tmp.Close()
+	if err != nil {
 		return nil, fmt.Errorf("write key file: %w", err)
+	}
+	if closeErr != nil {
+		return nil, closeErr
+	}
+	if err := os.Link(tmp.Name(), path); err != nil {
+		if !errors.Is(err, os.ErrExist) {
+			return nil, fmt.Errorf("publish key: %w", err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("read existing key: %w", err)
+		}
+		return decodeKey(data)
 	}
 
 	return priv, nil

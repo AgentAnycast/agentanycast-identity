@@ -2,8 +2,7 @@ package identity
 
 import (
 	"crypto/ed25519"
-	"crypto/sha256"
-	"fmt"
+	"errors"
 )
 
 // OIDCClaims represents the relevant claims from an OIDC ID Token.
@@ -14,36 +13,23 @@ type OIDCClaims struct {
 	Email    string `json:"email,omitempty"`
 }
 
-// OIDCToAgentDID derives a deterministic did:key from OIDC ID Token claims.
-// The derivation uses SHA-256 of "{issuer}|{subject}" as the seed for an
-// Ed25519 key pair, then encodes the public key as did:key.
+// ErrIdentityKeyDerivationDisabled indicates that a legacy claim-derived
+// signing identity must be replaced with an independently generated key.
+var ErrIdentityKeyDerivationDisabled = errors.New(
+	"identity-derived signing keys are disabled; generate and persist an independent key",
+)
+
+// OIDCToAgentDID returns ErrIdentityKeyDerivationDisabled.
 //
-// This ensures the same OIDC identity always maps to the same Agent DID.
-func OIDCToAgentDID(claims OIDCClaims) (string, error) {
-	if claims.Issuer == "" || claims.Subject == "" {
-		return "", fmt.Errorf("oidc: issuer and subject are required")
-	}
-
-	// Deterministic key derivation: SHA-256(iss|sub)
-	input := fmt.Sprintf("%s|%s", claims.Issuer, claims.Subject)
-	seed := sha256.Sum256([]byte(input))
-	privKey := ed25519.NewKeyFromSeed(seed[:])
-	pubKey := privKey.Public().(ed25519.PublicKey)
-
-	return PubKeyToDIDKey(pubKey)
+// Deprecated: Use a persisted agent key with PubKeyToDIDKey and bind verified
+// OIDC subjects in the relying application's authorization policy.
+func OIDCToAgentDID(_ OIDCClaims) (string, error) {
+	return "", ErrIdentityKeyDerivationDisabled
 }
 
-// OIDCToAgentKeyPair derives a full Ed25519 key pair from OIDC claims.
-// Useful when the agent needs to sign messages with the derived identity.
-func OIDCToAgentKeyPair(claims OIDCClaims) (ed25519.PublicKey, ed25519.PrivateKey, error) {
-	if claims.Issuer == "" || claims.Subject == "" {
-		return nil, nil, fmt.Errorf("oidc: issuer and subject are required")
-	}
-
-	input := fmt.Sprintf("%s|%s", claims.Issuer, claims.Subject)
-	seed := sha256.Sum256([]byte(input))
-	privKey := ed25519.NewKeyFromSeed(seed[:])
-	pubKey := privKey.Public().(ed25519.PublicKey)
-
-	return pubKey, privKey, nil
+// OIDCToAgentKeyPair returns ErrIdentityKeyDerivationDisabled.
+//
+// Deprecated: Use LoadOrGenerateKey for the agent signing key.
+func OIDCToAgentKeyPair(_ OIDCClaims) (ed25519.PublicKey, ed25519.PrivateKey, error) {
+	return nil, nil, ErrIdentityKeyDerivationDisabled
 }

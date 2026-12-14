@@ -1,6 +1,6 @@
 # AgentAnycast Identity
 
-Standalone identity library for AI agents. Provides W3C DID methods, Verifiable Credentials, and enterprise identity bridges with zero heavy dependencies.
+Standalone identity library for AI agents. Provides W3C DID methods, Verifiable Credentials, signing key management, and SPIFFE trust-domain extraction.
 
 Part of the [AgentAnycast](https://github.com/AgentAnycast) ecosystem.
 
@@ -10,8 +10,7 @@ Part of the [AgentAnycast](https://github.com/AgentAnycast) ecosystem.
 - **DID methods** — `did:key`, `did:web`, `did:dns`
 - **Unified DID resolver** — dispatch to the correct method automatically
 - **W3C Verifiable Credentials 2.0** — issue and verify `AgentCapabilityCredential`
-- **SPIFFE bridge** — deterministic `did:key` derivation from SPIFFE IDs
-- **OIDC bridge** — deterministic `did:key` derivation from OIDC ID Token claims
+- **SPIFFE** — trust-domain extraction for callers that verify workload credentials
 - **Minimal dependencies** — only `crypto/ed25519` + one base58 library
 
 ## Installation
@@ -51,22 +50,11 @@ vc, err := identity.IssueSkillCredential(privKey, did, did, []string{
 err = identity.VerifyCredential(vc)
 ```
 
-### SPIFFE Bridge
+### Enterprise subjects and agent keys
 
-```go
-// Derive a deterministic agent DID from a SPIFFE identity.
-did, err := identity.SPIFFEToAgentDID("spiffe://cluster.local/ns/default/sa/my-agent")
-```
+After verifying an OIDC token or SPIFFE SVID, associate its authenticated subject with the agent's independently generated, persisted key or the permissions it needs. Use the OIDC issuer and subject together as the account identifier. Agent signing and proof of key possession use the separately provisioned key.
 
-### OIDC Bridge
-
-```go
-// Derive a deterministic agent DID from OIDC claims.
-did, err := identity.OIDCToAgentDID(identity.OIDCClaims{
-    Issuer:  "https://accounts.google.com",
-    Subject: "user-12345",
-})
-```
+The deprecated `OIDCToAgentDID`, `OIDCToAgentKeyPair` and `SPIFFEToAgentDID` functions return `ErrIdentityKeyDerivationDisabled`. If a deployment used those identities for signing or peer authentication, provision fresh agent keys, verify their owners, and replace the previous grants and credentials.
 
 ### Unified DID Resolution
 
